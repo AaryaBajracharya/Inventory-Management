@@ -1,0 +1,18 @@
+{
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "type": "java",
+            "name": "Launch Login Screen",
+            "request": "launch",
+            "mainClass": "Main"
+        },
+        {
+            "type": "java",
+            "name": "Launch Home (Skip Login)",
+            "request": "launch",
+            "mainClass": "Main",
+            "args": ["--skip-login"]
+        }
+    ]
+}
