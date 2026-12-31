@@ -1,45 +1,62 @@
 package model;
 
-import java.util.ArrayList;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Arrays;
+import java.util.List;
 import java.util.Optional;
 
+/** A user account, and the check that signs a user in. */
 public final class LoginModel {
-    public enum Role {
-        USER,
-        ADMIN
-    }
-
-    private static final ArrayList<LoginModel> ACCOUNTS = new ArrayList<>();
-
-    static {
-        ACCOUNTS.add(new LoginModel("user", "user123", Role.USER));
-        ACCOUNTS.add(new LoginModel("admin", "admin123", Role.ADMIN));
-    }
+    public enum Role { USER, ADMIN }
 
     private final String username;
     private final String password;
+    private final Role role;
 
     private LoginModel(String username, String password, Role role) {
         this.username = username;
         this.password = password;
+        this.role = role;
     }
 
-    public static Optional<LoginModel> authenticate(String username, String password) {
-        if (username == null || password == null) {
-            return Optional.empty();
+    public String getUsername() { return username; }
+    public Role getRole() { return role; }
+
+    /** Reads the accounts' passwords from the .env file. */
+    public static List<LoginModel> loadAccounts(Path envFile) throws IOException {
+        if (!Files.exists(envFile)) {
+            throw new IOException("the .env file is missing. Copy .env.example to .env and "
+                    + "fill in the passwords.");
         }
+        List<String> lines = Files.readAllLines(envFile);
+        return Arrays.asList(
+                new LoginModel("user", readSetting(lines, "USER_PASSWORD"), Role.USER),
+                new LoginModel("admin", readSetting(lines, "ADMIN_PASSWORD"), Role.ADMIN));
+    }
 
-        String normalizedUsername = username.trim();
+    /** Finds the account with these credentials; empty if they are wrong. */
+    public static Optional<LoginModel> authenticate(
+            List<LoginModel> accounts, String username, String password) {
+        String name = Validation.trimOrEmpty(username);
+        return accounts.stream()
+                .filter(account -> account.username.equals(name)
+                        && account.password.equals(password))
+                .findFirst();
+    }
 
-        for (LoginModel account : ACCOUNTS) {
-            if (account.username.equals(normalizedUsername)
-                    && account.password.equals(password)) {
-                return Optional.of(account);
+    /** The value of a KEY=value line; throws if it is missing or blank. */
+    private static String readSetting(List<String> lines, String key) throws IOException {
+        String prefix = key + "=";
+        for (String line : lines) {
+            if (line.startsWith(prefix)) {
+                String value = line.substring(prefix.length()).trim();
+                if (!value.isEmpty()) {
+                    return value;
+                }
             }
         }
-
-        return Optional.empty();
+        throw new IOException(key + " is not set in the .env file.");
     }
-
-   
 }

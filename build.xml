@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project name="InventoryManagement" default="jar" basedir=".">
+    <description>Inventory Management System (Java Swing). Run "ant -p" to list the targets.</description>
+
+    <property name="src.dir" value="src"/>
+    <property name="tests.dir" value="tests"/>
+    <property name="build.dir" value="build"/>
+    <property name="classes.dir" value="${build.dir}/classes"/>
+    <property name="test.classes.dir" value="${build.dir}/test-classes"/>
+    <property name="dist.dir" value="dist"/>
+    <property name="jar.file" value="${dist.dir}/${ant.project.name}.jar"/>
+    <property name="main.class" value="Main"/>
+    <property name="java.release" value="8"/>
+
+    <target name="compile" description="Compile the application">
+        <mkdir dir="${classes.dir}"/>
+        <!-- source/target are used by JDK 8, release by JDK 9 and later -->
+        <javac srcdir="${src.dir}" destdir="${classes.dir}" encoding="UTF-8" debug="true"
+               source="${java.release}" target="${java.release}" release="${java.release}"
+               includeantruntime="false">
+            <compilerarg value="-Xlint:-options"/>
+        </javac>
+    </target>
+
+    <target name="jar" depends="compile" description="Build the runnable jar (default)">
+        <mkdir dir="${dist.dir}"/>
+        <jar destfile="${jar.file}" basedir="${classes.dir}">
+            <manifest>
+                <attribute name="Main-Class" value="${main.class}"/>
+            </manifest>
+        </jar>
+    </target>
+
+    <!-- The app opens data/inventory-state.bin relative to its working directory,
+         so it always runs from the project root. -->
+    <target name="run" depends="compile" description="Run the app from the login screen">
+        <java classname="${main.class}" classpath="${classes.dir}" dir="${basedir}"
+              fork="true" failonerror="true"/>
+    </target>
+
+    <target name="run-home" depends="compile" description="Run the app, skipping login">
+        <java classname="${main.class}" classpath="${classes.dir}" dir="${basedir}"
+              fork="true" failonerror="true">
+            <arg value="--skip-login"/>
+        </java>
+    </target>
+
+    <target name="test" depends="compile" description="Run the feature checks">
+        <mkdir dir="${test.classes.dir}"/>
+        <javac srcdir="${tests.dir}" destdir="${test.classes.dir}" classpath="${classes.dir}"
+               encoding="UTF-8" debug="true"
+               source="${java.release}" target="${java.release}" release="${java.release}"
+               includeantruntime="false">
+            <compilerarg value="-Xlint:-options"/>
+        </javac>
+        <java classname="InventoryFeatureChecks" dir="${basedir}" fork="true" failonerror="true">
+            <classpath>
+                <pathelement location="${classes.dir}"/>
+                <pathelement location="${test.classes.dir}"/>
+            </classpath>
+        </java>
+    </target>
+
+    <target name="clean" description="Delete the build and dist folders">
+        <delete dir="${build.dir}"/>
+        <delete dir="${dist.dir}"/>
+    </target>
+</project>

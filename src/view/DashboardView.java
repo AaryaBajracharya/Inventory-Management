@@ -1,231 +1,100 @@
 package view;
 
-import java.awt.BorderLayout;
-import java.awt.Color;
-import java.awt.Cursor;
-import java.awt.FlowLayout;
-import java.awt.GridLayout;
-import java.awt.Font;
-import java.util.ArrayList;
-import java.util.LinkedList;
-import javax.swing.BorderFactory;
-import javax.swing.JButton;
-import javax.swing.JComponent;
-import javax.swing.JLabel;
-import javax.swing.JPanel;
-import javax.swing.JScrollPane;
-import javax.swing.JTextArea;
-import javax.swing.SwingConstants;
-import javax.swing.border.Border;
-import model.ProductModel;
-import model.StockTransferModel;
+import java.awt.*;
+import java.util.List;
+import javax.swing.*;
+import model.BillModel;
+import view.components.TablePage;
+import view.theme.UiTheme;
 
+/** The Overview page: the key figures on grey tiles, with the latest bills below them. */
 public final class DashboardView extends JPanel {
-    private final JLabel totalStock = new JLabel("0");
-    private final JLabel credit = new JLabel("0.00");
-    private final JLabel debit = new JLabel("0.00");
-    private final JLabel profit = new JLabel("0.00");
-    private final JLabel productCount = new JLabel("0", SwingConstants.CENTER);
-    private final JLabel pendingCount = new JLabel("0", SwingConstants.CENTER);
-    private final JLabel lowStockCount = new JLabel("0", SwingConstants.CENTER);
-    private final JLabel transferCount = new JLabel("0", SwingConstants.CENTER);
-    private final JTextArea actionHistory = new JTextArea(8, 24);
-    private final JTextArea dashboardDetails = new JTextArea(10, 50);
-    private final JButton undoButton = new JButton("Undo");
-    private final JButton redoButton = new JButton("Redo");
-    private Runnable undoHandler;
-    private Runnable redoHandler;
-    private Runnable openStockHandler;
+    private final JLabel totalStock;
+    private final JLabel productCount;
+    private final JLabel lowStockCount;
+    private final JLabel sales;
+    private final JLabel purchases;
+    private final RecentBillsTable recentBills = new RecentBillsTable();
 
-    public DashboardView() {
-        super(new BorderLayout(12, 12));
-        setBackground(UiTheme.CANVAS);
-        JPanel metrics = new JPanel(new GridLayout(2, 4, 12, 12));
-        metrics.setOpaque(false);
-        metrics.setBorder(BorderFactory.createEmptyBorder(0, 0, 4, 0));
-        metrics.add(stockButton());
-        metrics.add(metric("Credit (sales)", credit));
-        metrics.add(metric("Debit (cost)", debit));
-        metrics.add(metric("Profit", profit));
-        for (JLabel amount : new JLabel[] {credit, debit, profit}) {
-            amount.setFont(UiTheme.font(20f, Font.BOLD));
-        }
-        credit.setForeground(UiTheme.GREEN);
-        debit.setForeground(UiTheme.RED);
-        metrics.add(metric("Products", productCount));
-        metrics.add(metric("Pending orders", pendingCount));
-        metrics.add(metric("Low stock", lowStockCount));
-        metrics.add(metric("Transfers", transferCount));
+    DashboardView(Runnable openAllStock, Runnable openLowStock) {
+        super(new BorderLayout(0, 28));
+        setBorder(UiTheme.padding(24, 24, 24, 24));
 
-        actionHistory.setEditable(false);
-        actionHistory.setFont(UiTheme.font(12f));
-        actionHistory.setForeground(UiTheme.TEXT);
-        actionHistory.setBackground(UiTheme.SURFACE);
-        actionHistory.setBorder(BorderFactory.createEmptyBorder(8, 8, 8, 8));
-        dashboardDetails.setEditable(false);
-        dashboardDetails.setFont(UiTheme.font(13f));
-        dashboardDetails.setForeground(UiTheme.TEXT);
-        dashboardDetails.setBackground(UiTheme.SURFACE);
-        dashboardDetails.setBorder(BorderFactory.createEmptyBorder(10, 12, 10, 12));
-        JPanel historyPanel = new JPanel(new BorderLayout());
-        historyPanel.setBackground(UiTheme.SURFACE);
-        historyPanel.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createLineBorder(UiTheme.BORDER),
-                BorderFactory.createEmptyBorder(12, 12, 12, 12)));
-        JLabel historyTitle = UiTheme.title("Recent activity");
-        historyTitle.setFont(UiTheme.font(15f, Font.BOLD));
-        historyPanel.add(historyTitle, BorderLayout.NORTH);
-        JScrollPane historyScroll = new JScrollPane(actionHistory);
-        UiTheme.styleScrollPane(historyScroll);
-        historyPanel.add(historyScroll, BorderLayout.CENTER);
-        JPanel undoRedo = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 8));
-        undoRedo.setOpaque(false);
-        styleAction(undoButton);
-        styleAction(redoButton);
-        undoButton.addActionListener(event -> run(undoHandler));
-        redoButton.addActionListener(event -> run(redoHandler));
-        undoRedo.add(undoButton);
-        undoRedo.add(redoButton);
-        historyPanel.add(undoRedo, BorderLayout.SOUTH);
+        JPanel stock = new JPanel(new GridLayout(1, 0, 16, 0));
+        totalStock = addFigure(stock, "Total stock", createLinkTile(openAllStock));
+        productCount = addFigure(stock, "Products", new JPanel(new BorderLayout()));
+        lowStockCount = addFigure(stock, "Low stock", createLinkTile(openLowStock));
 
-        setBorder(BorderFactory.createEmptyBorder(20, 24, 20, 24));
-        add(metrics, BorderLayout.NORTH);
-        JPanel center = new JPanel(new GridLayout(1, 2, 12, 0));
-        center.setOpaque(false);
-        JPanel detailsPanel = UiTheme.card();
-        detailsPanel.setLayout(new BorderLayout());
-        JLabel detailsTitle = UiTheme.title("Attention needed");
-        detailsTitle.setFont(UiTheme.font(15f, Font.BOLD));
-        detailsPanel.add(detailsTitle, BorderLayout.NORTH);
-        JScrollPane detailsScroll = new JScrollPane(dashboardDetails);
-        UiTheme.styleScrollPane(detailsScroll);
-        detailsPanel.add(detailsScroll, BorderLayout.CENTER);
-        center.add(detailsPanel);
-        center.add(historyPanel);
-        add(center, BorderLayout.CENTER);
+        JPanel money = new JPanel(new GridLayout(1, 0, 16, 0));
+        sales = addFigure(money, "Sales", new JPanel(new BorderLayout()));
+        purchases = addFigure(money, "Purchases", new JPanel(new BorderLayout()));
+
+        JPanel groups = new JPanel(new BorderLayout(0, 28));
+        groups.add(createGroup("Stock", stock), BorderLayout.NORTH);
+        groups.add(createGroup("Money", money), BorderLayout.CENTER);
+        add(groups, BorderLayout.NORTH);
+        add(createGroup("Recent bills", recentBills), BorderLayout.CENTER);
     }
 
-    public void setHandlers(Runnable undo, Runnable redo) {
-        undoHandler = undo;
-        redoHandler = redo;
-    }
-
-    public void setOpenStockHandler(Runnable openStock) {
-        openStockHandler = openStock;
-    }
-
-    public void displayTotals(long stockUnits, double totalCredit, double totalDebit) {
-        double totalProfit = totalCredit - totalDebit;
+    public void displayFigures(long stockUnits, int products, int lowStock,
+            double salesTotal, double purchasesTotal) {
         totalStock.setText(String.format("%,d", stockUnits));
-        credit.setText(String.format("%,.2f", totalCredit));
-        debit.setText(String.format("%,.2f", totalDebit));
-        profit.setText(String.format("%,.2f", totalProfit));
-        profit.setForeground(totalProfit < 0 ? UiTheme.RED : UiTheme.GREEN);
-    }
-
-    public void display(int totalProducts, int pendingOrders, int lowStock, int transfers,
-            ArrayList<ProductModel> lowStockProducts,
-            LinkedList<StockTransferModel> recentTransfers) {
-        productCount.setText(Integer.toString(totalProducts));
-        pendingCount.setText(Integer.toString(pendingOrders));
+        productCount.setText(Integer.toString(products));
         lowStockCount.setText(Integer.toString(lowStock));
-        transferCount.setText(Integer.toString(transfers));
-        StringBuilder details = new StringBuilder("LOW STOCK\n");
-        if (lowStockProducts.isEmpty()) {
-            details.append("No low-stock products.\n");
-        } else {
-            for (ProductModel product : lowStockProducts) {
-                details.append(product.getModelNo()).append(" — ")
-                        .append(product.getName()).append(" (")
-                        .append(product.getStock()).append(" left; reorder at ")
-                        .append(product.getReorderThreshold()).append(")\n");
-            }
-        }
-        details.append("\nRECENT TRANSFERS\n");
-        int first = Math.max(0, recentTransfers.size() - 5);
-        for (int i = recentTransfers.size() - 1; i >= first; i--) {
-            StockTransferModel transfer = recentTransfers.get(i);
-            details.append("#").append(transfer.getId()).append(" ")
-                    .append(transfer.getProductName()).append(" x")
-                    .append(transfer.getQuantity()).append(" ")
-                    .append(transfer.getSource()).append(" → ")
-                    .append(transfer.getDestination()).append(" (")
-                    .append(transfer.getStatus()).append(")\n");
-        }
-        dashboardDetails.setText(details.toString());
+        sales.setText(String.format("%,.2f", salesTotal));
+        purchases.setText(String.format("%,.2f", purchasesTotal));
     }
 
-    public void displayActionHistory(ArrayList<String> entries, boolean canUndo, boolean canRedo) {
-        actionHistory.setText(String.join(System.lineSeparator(), entries));
-        undoButton.setEnabled(canUndo);
-        redoButton.setEnabled(canRedo);
+    public void displayRecentBills(List<BillModel> bills) {
+        recentBills.display(bills);
     }
 
-    private JPanel metric(String title, JLabel value) {
-        JPanel card = new JPanel();
-        fillCard(card, title, value);
-        return card;
+    /** A row of tiles, or a table, with a heading above it. */
+    private static JPanel createGroup(String heading, JPanel content) {
+        JPanel group = new JPanel(new BorderLayout(0, 12));
+        group.add(UiTheme.label(heading, UiTheme.bold(15), UiTheme.TEXT), BorderLayout.NORTH);
+        group.add(content, BorderLayout.CENTER);
+        return group;
     }
 
-    private JButton stockButton() {
-        JButton card = new JButton();
-        fillCard(card, "Total stock", totalStock);
-        JLabel link = new JLabel("View all \u2192");
-        link.setFont(UiTheme.font(12f, Font.BOLD));
-        link.setForeground(UiTheme.PRIMARY);
-        card.add(link, BorderLayout.EAST);
-        card.setContentAreaFilled(false);
-        card.setOpaque(true);
-        card.setFocusPainted(false);
-        card.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-        card.setToolTipText("Open the stock tab");
-        card.getAccessibleContext().setAccessibleName("Total stock, view all");
-        Runnable updateBorder = () -> card.setBorder(cardBorder(
-                card.getModel().isRollover() || card.isFocusOwner()
-                        ? UiTheme.PRIMARY : UiTheme.BORDER));
-        card.addChangeListener(event -> updateBorder.run());
-        card.addFocusListener(new java.awt.event.FocusAdapter() {
-            @Override
-            public void focusGained(java.awt.event.FocusEvent event) { updateBorder.run(); }
-            @Override
-            public void focusLost(java.awt.event.FocusEvent event) { updateBorder.run(); }
-        });
-        card.addActionListener(event -> run(openStockHandler));
-        return card;
+    /** A tile that opens a page: it has an arrow in its caption, and darkens under the mouse. */
+    private static JButton createLinkTile(Runnable onClick) {
+        JButton tile = UiTheme.button("", onClick);
+        tile.setLayout(new BorderLayout());
+        tile.getModel().addChangeListener(event -> tile.setBackground(
+                tile.getModel().isRollover() ? UiTheme.TILE_HOVER : UiTheme.TILE));
+        return tile;
     }
 
-    private static Border cardBorder(Color color) {
-        return BorderFactory.createCompoundBorder(
-                BorderFactory.createLineBorder(color),
-                BorderFactory.createEmptyBorder(12, 16, 10, 16));
-    }
-
-    private static void fillCard(JComponent card, String title, JLabel value) {
-        card.setLayout(new BorderLayout(4, 4));
-        card.setBackground(UiTheme.SURFACE);
-        card.setBorder(cardBorder(UiTheme.BORDER));
-        JLabel label = new JLabel(title);
-        label.setFont(UiTheme.font(12f, Font.BOLD));
-        label.setForeground(UiTheme.MUTED);
-        card.add(label, BorderLayout.NORTH);
-        value.setHorizontalAlignment(SwingConstants.LEFT);
-        value.setFont(UiTheme.font(24f, Font.BOLD));
-        value.setForeground(UiTheme.TEXT);
-        card.add(value, BorderLayout.CENTER);
-    }
-
-    private static JButton styleAction(JButton button) {
-        button.setFont(UiTheme.font(12f, Font.BOLD));
-        button.setForeground(UiTheme.TEXT);
-        button.setBackground(UiTheme.SURFACE);
-        button.setBorder(BorderFactory.createCompoundBorder(
+    /** Puts a caption and a large number on a tile, and returns the number's label. */
+    private static JLabel addFigure(JPanel row, String caption, JComponent tile) {
+        JLabel number = UiTheme.label("0", UiTheme.bold(28), UiTheme.TEXT);
+        tile.setBackground(UiTheme.TILE);
+        tile.setBorder(BorderFactory.createCompoundBorder(
                 BorderFactory.createLineBorder(UiTheme.BORDER),
-                BorderFactory.createEmptyBorder(7, 11, 7, 11)));
-        button.setFocusPainted(false);
-        return button;
+                UiTheme.padding(18, 16, 18, 16)));
+        tile.getAccessibleContext().setAccessibleName(caption);
+        String text = tile instanceof JButton ? caption + " \u2192" : caption;
+        tile.add(UiTheme.label(text, UiTheme.font(13), UiTheme.MUTED), BorderLayout.NORTH);
+        tile.add(number, BorderLayout.CENTER);
+        row.add(tile);
+        return number;
     }
 
-    private static void run(Runnable action) {
-        if (action != null) action.run();
+    /** The latest purchase and sales bills, newest first. */
+    private static final class RecentBillsTable extends TablePage {
+        RecentBillsTable() {
+            super("Bill No", "Type", "Product", "Qty", "Total", "Supplier / Customer", "Date");
+            hideToolbar();
+            setBorder(null);
+        }
+
+        void display(List<BillModel> bills) {
+            showRows(bills, bill -> new Object[] {
+                bill.getBillNo(), bill.getKind().getLabel(), bill.getProductName(),
+                bill.getQuantity(), UiTheme.money(bill.getTotal()), bill.getParty(),
+                UiTheme.dateTime(bill.getDate())
+            });
+        }
     }
 }

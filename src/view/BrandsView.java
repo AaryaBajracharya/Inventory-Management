@@ -1,95 +1,58 @@
 package view;
 
-import java.awt.BorderLayout;
-import java.awt.FlowLayout;
-import java.util.ArrayList;
+import java.awt.Dimension;
+import java.util.List;
 import java.util.function.Consumer;
 import java.util.function.IntConsumer;
-import javax.swing.BorderFactory;
-import javax.swing.JButton;
-import javax.swing.JPanel;
-import javax.swing.JScrollPane;
-import javax.swing.JTable;
+import javax.swing.JLabel;
 import javax.swing.JTextField;
-import javax.swing.ListSelectionModel;
-import javax.swing.table.DefaultTableModel;
-import model.CategoryModel;
+import model.BrandModel;
+import model.ProductModel;
+import view.components.TablePage;
 
-public final class CategoriesView extends JPanel {
-    private final DefaultTableModel tableModel =
-            new DefaultTableModel(new Object[] {"ID", "Category"}, 0) {
-        @Override
-        public boolean isCellEditable(int row, int column) { return false; }
-    };
-    private final JTable table = new JTable(tableModel);
-    private final JTextField searchField = new JTextField(14);
-    private Runnable addHandler;
-    private IntConsumer renameHandler;
+/** The Brands sub-panel: every brand, with a box to add another and a button to delete one. */
+public final class BrandsView extends TablePage {
+    private final JTextField nameField = new JTextField(20);
+    private Consumer<String> addHandler;
     private IntConsumer deleteHandler;
-    private Consumer<String> searchHandler;
 
-    public CategoriesView() {
-        super(new BorderLayout(8, 8));
-        setBackground(UiTheme.CANVAS);
-        JPanel controls = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 8));
-        controls.setOpaque(false);
-        JButton add = UiTheme.primaryButton("+ Add category");
-        JButton rename = UiTheme.button("Rename");
-        JButton delete = UiTheme.button("Delete");
-        JButton search = UiTheme.button("Search");
-        JButton showAll = UiTheme.button("Clear");
-        UiTheme.styleTextField(searchField);
-        controls.add(add);
-        controls.add(rename);
-        controls.add(delete);
-        controls.add(searchField);
-        controls.add(search);
-        controls.add(showAll);
-        add.addActionListener(event -> run(addHandler));
-        rename.addActionListener(event -> withSelected(renameHandler));
-        delete.addActionListener(event -> withSelected(deleteHandler));
-        search.addActionListener(event -> runSearch(searchField.getText()));
-        showAll.addActionListener(event -> runSearch(""));
-        table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
-        UiTheme.styleTable(table);
-        JScrollPane tableScroll = new JScrollPane(table);
-        UiTheme.styleScrollPane(tableScroll);
-        setBorder(BorderFactory.createEmptyBorder(18, 24, 20, 24));
-        add(controls, BorderLayout.NORTH);
-        add(tableScroll, BorderLayout.CENTER);
+    BrandsView() {
+        super("ID", "Brand", "Products");
+        setPreferredSize(new Dimension(640, 440));
+        nameField.addActionListener(event -> addBrand());
+        addControl(new JLabel("Brand name:"));
+        addControl(nameField);
+        addPrimaryButton("+ Add brand", this::addBrand);
+        addButton("Delete", () -> withSelectedId(deleteHandler));
     }
 
-    public void setHandlers(Runnable add, IntConsumer rename, IntConsumer delete,
-            Consumer<String> search) {
-        addHandler = add;
-        renameHandler = rename;
-        deleteHandler = delete;
-        searchHandler = search;
+    /** The handler receives the name typed in the box. */
+    public void setAddHandler(Consumer<String> addHandler) {
+        this.addHandler = addHandler;
     }
 
-    public void display(ArrayList<CategoryModel> categories) {
-        tableModel.setRowCount(0);
-        for (CategoryModel category : categories) {
-            tableModel.addRow(new Object[] {category.getId(), category.getName()});
-        }
+    /** The handler receives the selected brand's ID. */
+    public void setDeleteHandler(IntConsumer deleteHandler) {
+        this.deleteHandler = deleteHandler;
     }
 
-    public int getSelectedId() {
-        int row = table.getSelectedRow();
-        if (row < 0) return -1;
-        return (Integer) table.getValueAt(row, 0);
+    void display(List<BrandModel> brands, List<ProductModel> products) {
+        showRows(brands, brand -> new Object[] {
+            brand.getId(), brand.getName(), countProducts(brand, products)
+        });
     }
 
-    private void withSelected(IntConsumer action) {
-        int id = getSelectedId();
-        if (id >= 0 && action != null) action.accept(id);
+    void clearInput() {
+        nameField.setText("");
     }
 
-    private void runSearch(String value) {
-        if (searchHandler != null) searchHandler.accept(value);
+    private void addBrand() {
+        addHandler.accept(nameField.getText());
     }
 
-    private static void run(Runnable action) {
-        if (action != null) action.run();
+    private static long countProducts(BrandModel brand, List<ProductModel> products) {
+        return products.stream()
+                .filter(product -> product.getBrand().equalsIgnoreCase(brand.getName()))
+                .count();
     }
 }

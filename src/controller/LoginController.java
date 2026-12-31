@@ -1,33 +1,30 @@
 package controller;
 
-import java.util.Optional;
+import java.util.List;
 import model.InventoryRepository;
 import model.LoginModel;
-import view.HomeView;
 import view.LoginView;
 
+/** Checks the sign-in details and opens the main window when they are right. */
 public final class LoginController {
     private final LoginView view;
     private final InventoryRepository repository;
+    private final List<LoginModel> accounts;
 
-    public LoginController(LoginView view, InventoryRepository repository) {
+    public LoginController(
+            LoginView view, InventoryRepository repository, List<LoginModel> accounts) {
         this.view = view;
         this.repository = repository;
+        this.accounts = accounts;
         view.setLoginHandler(this::login);
     }
 
-
     private void login(String username, String password) {
-    Optional<LoginModel> result =
-            LoginModel.authenticate(username, password);
-
-    if (result.isPresent()) {
-        HomeView home = new HomeView();
-        new InventoryController(home, repository);
-        home.setVisible(true);
-        view.dispose();
-    } else {
-        view.showLoginResult(result);
+        if (LoginModel.authenticate(accounts, username, password).isPresent()) {
+            InventoryController.openHome(repository);
+            view.dispose();
+        } else {
+            view.showInvalidCredentials();
+        }
     }
- }
 }

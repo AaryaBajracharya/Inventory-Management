@@ -1,150 +1,103 @@
 package controller;
 
-import java.util.ArrayList;
-import java.util.Optional;
-import model.CategoryModel;
-import model.InventoryRepository;
-import model.InventoryService;
-import model.ProductModel;
-import view.HomeView;
-import view.HomeView.FilterInput;
-import view.HomeView.ProductInput;
+import model.*;
+import view.*;
 
-public final class ProductController {
-    private final HomeView view;
-    private final InventoryRepository repository;
-    private final InventoryService inventory;
-    private final Runnable refreshDashboard;
+/** Handles the Inventory page and the Add/Edit Product form. */
+final class ProductController extends PageController implements InventoryView.Actions {
+    private final BillController bills;
 
-    public ProductController(
-            HomeView view, InventoryRepository repository,
-            InventoryService inventory, Runnable refreshDashboard) {
-        this.view = view;
-        this.repository = repository;
-        this.inventory = inventory;
-        this.refreshDashboard = refreshDashboard;
-        view.setProductHandlers(
-                this::addProduct, this::editProduct, this::deleteProduct,
-                this::searchProducts, this::sortProducts,
-                this::undo, this::redo);
-        view.setProductFilterHandler(this::filterProducts);
-        refreshProducts();
+    ProductController(HomeView view, InventoryRepository repository,
+            DashboardController dashboard, BillController bills) {
+        super(view, repository, dashboard);
+        this.bills = bills;
+        view.getInventoryView().setActions(this);
+        view.setAddProductFromPurchaseHandler(this::addProductFromPurchase);
+        view.setProductSearch(repository::searchProducts);
     }
 
-    private void addProduct() {
-        Optional<ProductInput> input =
-                view.promptProduct(null, repository.getCategories());
-        if (!input.isPresent()) return;
-        try {
-            ProductInput product = input.get();
-            validateCategory(product.getCategory());
-            ProductModel added = inventory.addProduct(
-                    product.getModelNo(), product.getName(), product.getBrand(),
-                    product.getCategory(), product.getSubcategory(), product.getMrp(),
-                    product.getWholesalePrice(), product.getStock(),
-                    product.getReorderThreshold());
-            view.showStatus("ArrayList append (amortised O(1)): added " + added.getModelNo());
-            refreshProducts();
-        } catch (IllegalArgumentException | IllegalStateException exception) {
-            view.showError(exception.getMessage());
+    @Override
+    protected void refreshPage() {
+        displayProducts();
+    }
+
+    @Override
+    public void addProduct() {
+        view.openProductForm(null, input -> attempt(() -> saveNew(input)));
+    }
+
+    /**
+     * Adds a product without leaving the purchase bill being entered, then selects it there.
+     * It starts at 0 stock; the bill supplies its stock.
+     */
+    private void addProductFromPurchase() {
+        view.openProductForm(null, input -> attempt(() -> {
+            ProductModel added = saveNew(input);
+            view.selectPurchaseProduct(added.getId());
+        }));
+    }
+
+    private ProductModel saveNew(ProductInput input) {
+        ProductModel added = repository.addProduct(input);
+        refresh();
+        return added;
+    }
+
+    @Override
+    public void editProduct(int id) {
+        ProductModel product = findProduct(id);
+        if (product != null) {
+            view.openProductForm(product, input -> attempt(() -> saveChanges(id, input)));
         }
     }
 
-    private void editProduct(int id) {
-        Optional<ProductModel> selected = repository.getProduct(id);
-        if (!selected.isPresent()) {
-            view.showError("The selected product no longer exists.");
-            refreshProducts();
+    private void saveChanges(int id, ProductInput input) {
+        if (!repository.updateProduct(id, input)) {
+            throw new IllegalStateException("This product no longer exists.");
+        }
+        refresh();
+    }
+
+    @Override
+    public void deleteProduct(int id) {
+        ProductModel product = findProduct(id);
+        if (product == null || !view.confirm("Confirm product deletion",
+                "Delete product \"" + product.getName() + "\"?")) {
             return;
         }
-        Optional<ProductInput> input =
-                view.promptProduct(selected.get(), repository.getCategories());
-        if (!input.isPresent()) return;
-        try {
-            ProductInput product = input.get();
-            validateCategory(product.getCategory());
-            if (inventory.updateProduct(
-                    id, product.getModelNo(), product.getName(), product.getBrand(),
-                    product.getCategory(), product.getSubcategory(), product.getMrp(),
-                    product.getWholesalePrice(), product.getStock(),
-                    product.getReorderThreshold())) {
-                view.showStatus("ArrayList product updated; undo snapshot saved.");
-                refreshProducts();
-            }
-        } catch (IllegalArgumentException | IllegalStateException exception) {
-            view.showError(exception.getMessage());
-        }
+        attempt(() -> {
+            repository.deleteProduct(id);
+            refresh();
+        });
     }
 
-    private void deleteProduct(int id) {
-        Optional<ProductModel> selected = repository.getProduct(id);
-        if (!selected.isPresent()) {
+    @Override
+    public void addStock(int id) {
+        bills.openForm(BillModel.Kind.PURCHASE, id);
+    }
+
+    @Override
+    public void searchProducts(String query) {
+        view.getInventoryView().display(repository.searchProducts(query));
+    }
+
+    @Override
+    public void sortProducts(String field) {
+        view.getInventoryView().display(repository.getProductsSorted(field, true));
+    }
+
+    @Override
+    public void filterProducts(String brand, boolean lowStockOnly) {
+        view.getInventoryView().display(repository.filterProducts(brand, lowStockOnly));
+    }
+
+    /** The product with this ID, or null (after telling the user) if it has gone. */
+    private ProductModel findProduct(int id) {
+        ProductModel product = repository.getProduct(id).orElse(null);
+        if (product == null) {
             view.showError("The selected product no longer exists.");
-            refreshProducts();
-            return;
+            refresh();
         }
-        if (!view.confirmProductDeletion(selected.get().getName())) return;
-        try {
-            inventory.deleteProduct(id);
-            view.showStatus("ArrayList product removed; undo snapshot saved.");
-            refreshProducts();
-        } catch (IllegalArgumentException | IllegalStateException exception) {
-            view.showError(exception.getMessage());
-        }
-    }
-
-    private void searchProducts(String query) {
-        ArrayList<ProductModel> results = repository.searchProducts(query);
-        view.displayProducts(results);
-        view.showStatus("Linear ArrayList search checked " + repository.getProducts().size()
-                + " products (O(n)); found " + results.size());
-    }
-
-    private void sortProducts(String field) {
-        view.displayProducts(repository.getProductsSorted(field, true));
-        view.showStatus("ArrayList sorted by " + field + " (O(n log n)).");
-    }
-
-    private void filterProducts(FilterInput filter) {
-        ArrayList<ProductModel> results = repository.filterProducts(
-                filter.getCategory(), filter.getBrand(), filter.isLowStockOnly());
-        view.displayProducts(results);
-        view.showStatus("Category/brand/low-stock filter returned " + results.size()
-                + " products.");
-    }
-
-    private void undo() {
-        try {
-            Optional<String> result = inventory.undo();
-            view.showStatus(result.isPresent() ? "Undo: " + result.get() : "Nothing to undo.");
-            refreshProducts();
-        } catch (IllegalArgumentException | IllegalStateException exception) {
-            view.showError(exception.getMessage());
-        }
-    }
-
-    private void redo() {
-        try {
-            Optional<String> result = inventory.redo();
-            view.showStatus(result.isPresent() ? "Redo: " + result.get() : "Nothing to redo.");
-            refreshProducts();
-        } catch (IllegalArgumentException | IllegalStateException exception) {
-            view.showError(exception.getMessage());
-        }
-    }
-
-    private void validateCategory(String category) {
-        boolean exists = repository.getCategories().stream()
-                .anyMatch(item -> item.getName().equalsIgnoreCase(category.trim()));
-        if (!exists) {
-            throw new IllegalArgumentException("Create the category before assigning it to a product.");
-        }
-    }
-
-    private void refreshProducts() {
-        view.displayProducts(repository.getProducts());
-        view.displayActionHistory(
-                inventory.getRecentHistory(), inventory.canUndo(), inventory.canRedo());
-        refreshDashboard.run();
+        return product;
     }
 }

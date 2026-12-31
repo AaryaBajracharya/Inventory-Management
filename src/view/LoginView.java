@@ -1,103 +1,58 @@
 package view;
 
 import java.awt.*;
+import java.util.function.BiConsumer;
 import javax.swing.*;
+import view.components.Dialogs;
+import view.theme.UiTheme;
 
-public class LoginView extends JFrame {
+/** The sign-in window. */
+public final class LoginView extends JFrame {
+    private final JTextField usernameField = new JTextField(24);
+    private final JPasswordField passwordField = new JPasswordField(24);
+    private final char hiddenCharacter = passwordField.getEchoChar();
+    private final JCheckBox showPassword = new JCheckBox("Show password");
+    private BiConsumer<String, String> loginHandler;
 
     public LoginView() {
-        UiTheme.install();
-        setTitle("StockFlow | Sign in");
-        setSize(900, 580);
-        setResizable(false);
+        setTitle("Tickmark IMS | Sign in");
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+        JButton signInButton = UiTheme.primaryButton("Sign in", this::signIn);
+        showPassword.addActionListener(event -> updatePasswordVisibility());
+
+        JPanel form = new JPanel(new GridLayout(0, 1, 0, 6));
+        form.setBorder(UiTheme.padding(32, 48, 40, 48));
+        form.add(UiTheme.label("Tickmark IMS", UiTheme.bold(22), UiTheme.TEXT));
+        form.add(UiTheme.label("Username", UiTheme.font(13), UiTheme.MUTED));
+        form.add(usernameField);
+        form.add(UiTheme.label("Password", UiTheme.font(13), UiTheme.MUTED));
+        form.add(passwordField);
+        form.add(showPassword);
+        form.add(signInButton);
+        add(form);
+
+        getRootPane().setDefaultButton(signInButton);
+        setResizable(false);
+        pack();
         setLocationRelativeTo(null);
-
-        JPanel root = new JPanel(new GridLayout(1, 2));
-        JPanel brand = new JPanel();
-        brand.setLayout(new BoxLayout(brand, BoxLayout.Y_AXIS));
-        brand.setBackground(UiTheme.SIDEBAR);
-        brand.setBorder(BorderFactory.createEmptyBorder(70, 55, 50, 55));
-        JLabel logo = new JLabel("StockFlow");
-        logo.setFont(UiTheme.font(28f, Font.BOLD));
-        logo.setForeground(Color.WHITE);
-        JLabel subtitle = new JLabel("<html><b>Inventory, made clear.</b><br><br>Track products, fulfill orders,<br>and move stock with confidence.</html>");
-        subtitle.setFont(UiTheme.font(16f));
-        subtitle.setForeground(new Color(0xCBD5E1));
-        subtitle.setBorder(BorderFactory.createEmptyBorder(45, 0, 0, 0));
-        brand.add(logo);
-        brand.add(subtitle);
-
-        JPanel panel = new JPanel();
-        panel.setLayout(new BoxLayout(panel, BoxLayout.Y_AXIS));
-        panel.setBackground(UiTheme.SURFACE);
-        panel.setBorder(BorderFactory.createEmptyBorder(75, 70, 50, 70));
-        JLabel heading = new JLabel("Welcome back");
-        heading.setFont(UiTheme.font(24f, Font.BOLD));
-        heading.setForeground(UiTheme.TEXT);
-
-        JLabel userLabel = new JLabel("Username");
-        JTextField userField = new JTextField();
-        UiTheme.styleTextField(userField);
-        userField.setMaximumSize(new Dimension(Integer.MAX_VALUE, 44));
-        JLabel passLabel = new JLabel("Password");
-        JPasswordField passField = new JPasswordField();
-        UiTheme.styleTextField(passField);
-        passField.setMaximumSize(new Dimension(Integer.MAX_VALUE, 44));
-        JButton loginButton = UiTheme.primaryButton("Sign in");
-        loginButton.setMaximumSize(new Dimension(Integer.MAX_VALUE, 44));
-        loginButton.setAlignmentX(Component.LEFT_ALIGNMENT);
-
-        // Simple credential validation on click
-        loginButton.addActionListener(e -> {
-            String username = userField.getText();
-            String password = new String(passField.getPassword());
-
-            if(loginHandler != null) {
-                loginHandler.handleLogin(username, password);
-            }
-
-        });
-
-        panel.add(heading);
-        panel.add(Box.createRigidArea(new Dimension(0, 8)));
-        JLabel helper = new JLabel("Sign in to manage your inventory");
-        helper.setForeground(UiTheme.MUTED);
-        panel.add(helper);
-        panel.add(Box.createRigidArea(new Dimension(0, 32)));
-        panel.add(userLabel);
-        panel.add(Box.createRigidArea(new Dimension(0, 7)));
-        panel.add(userField);
-        panel.add(Box.createRigidArea(new Dimension(0, 16)));
-        panel.add(passLabel);
-        panel.add(Box.createRigidArea(new Dimension(0, 7)));
-        panel.add(passField);
-        panel.add(Box.createRigidArea(new Dimension(0, 24)));
-        panel.add(loginButton);
-
-        root.add(brand);
-        root.add(panel);
-        add(root);
     }
 
-    public interface LoginHandler {
-    void handleLogin(String username, String password);
+    /** Shows the typed password while the checkbox is ticked, and hides it otherwise. */
+    private void updatePasswordVisibility() {
+        passwordField.setEchoChar(showPassword.isSelected() ? (char) 0 : hiddenCharacter);
     }
+    
 
-    private LoginHandler loginHandler;
-
-    public void setLoginHandler(LoginHandler loginHandler) {
+    /** The handler receives the username and password when the user clicks Sign in. */
+    public void setLoginHandler(BiConsumer<String, String> loginHandler) {
         this.loginHandler = loginHandler;
     }
 
-    public void showLoginResult(
-        java.util.Optional<model.LoginModel> result) {
-    if (result.isEmpty()) {
-        JOptionPane.showMessageDialog(
-                this,
-                "Invalid credentials.",
-                "Login error",
-                JOptionPane.ERROR_MESSAGE);
+    public void showInvalidCredentials() {
+        Dialogs.showError(this, "Login error", "Invalid credentials.");
     }
-}
+
+    private void signIn() {
+        loginHandler.accept(usernameField.getText(), new String(passwordField.getPassword()));
+    }
 }
